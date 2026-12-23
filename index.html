@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monster Quest — Edizione Cromatica</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #080d1a;
+      color: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(56, 189, 248, .18), transparent 32rem),
+        radial-gradient(circle at 85% 85%, rgba(168, 85, 247, .16), transparent 32rem),
+        #080d1a;
+    }
+    button { font: inherit; }
+    .game-shell {
+      width: min(960px, 96vw);
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, .28);
+      border-radius: 24px;
+      background: #101827;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, .45);
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 22px;
+      background: linear-gradient(120deg, #172554, #312e81 55%, #701a75);
+    }
+    h1 { margin: 0; font-size: clamp(1.15rem, 3vw, 1.65rem); letter-spacing: .02em; }
+    .subtitle { margin: 4px 0 0; color: #c7d2fe; font-size: .88rem; }
+    #hud { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    .badge {
+      padding: 7px 10px;
+      border: 1px solid rgba(255, 255, 255, .18);
+      border-radius: 999px;
+      background: rgba(15, 23, 42, .38);
+      font-size: .82rem;
+      white-space: nowrap;
+    }
+    .screen { position: relative; background: #0f172a; }
+    canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      text-align: center;
+      background: rgba(8, 13, 26, .82);
+      backdrop-filter: blur(5px);
+    }
+    .overlay-card {
+      width: min(560px, 92%);
+      padding: clamp(22px, 5vw, 42px);
+      border: 1px solid rgba(196, 181, 253, .45);
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(30, 41, 59, .96), rgba(76, 29, 149, .92));
+      box-shadow: 0 20px 60px rgba(0, 0, 0, .35);
+    }
+    .overlay-card h2 { margin: 0 0 12px; font-size: clamp(1.7rem, 5vw, 2.7rem); }
+    .overlay-card p { margin: 0 auto 22px; max-width: 46ch; color: #e0e7ff; line-height: 1.55; }
+    .primary, .move-button, .flee-button, .dpad button {
+      border: 0;
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 800;
+      transition: transform .12s ease, filter .12s ease;
+    }
+    .primary:hover, .move-button:hover, .flee-button:hover, .dpad button:hover { transform: translateY(-2px); filter: brightness(1.1); }
+    .primary { padding: 13px 22px; color: #172554; background: linear-gradient(90deg, #fde68a, #f9a8d4); }
+    .status { padding: 14px 22px 0; }
+    #message { min-height: 24px; margin: 0; color: #e2e8f0; line-height: 1.45; }
+    .controls { display: grid; gap: 14px; padding: 16px 22px 22px; }
+    .battle-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .move-button, .flee-button { min-height: 52px; padding: 10px; color: white; background: #4f46e5; }
+    .move-button:nth-child(2) { background: #0891b2; }
+    .move-button:nth-child(3) { background: #059669; }
+    .flee-button { background: #be123c; }
+    .move-button:disabled, .flee-button:disabled { cursor: wait; opacity: .5; transform: none; }
+    .hint { margin: 0; color: #94a3b8; font-size: .82rem; text-align: center; }
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 52px);
+      grid-template-rows: repeat(2, 52px);
+      gap: 8px;
+      justify-content: center;
+    }
+    .dpad button { color: #e0f2fe; background: #1d4ed8; font-size: 1.35rem; }
+    .dpad .up { grid-column: 2; }
+    .dpad .left { grid-column: 1; grid-row: 2; }
+    .dpad .down { grid-column: 2; grid-row: 2; }
+    .dpad .right { grid-column: 3; grid-row: 2; }
+    .hidden { display: none !important; }
+    footer { padding: 0 22px 18px; color: #94a3b8; font-size: .78rem; text-align: center; }
+    @media (max-width: 700px) {
+      body { padding: 10px; }
+      header { align-items: flex-start; flex-direction: column; padding: 14px; }
+      #hud { justify-content: flex-start; }
+      .battle-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .status, .controls { padding-left: 14px; padding-right: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-shell">
+    <header>
+      <div>
+        <h1>Monster Quest</h1>
+        <p class="subtitle">Edizione cromatica · mondo e creature originali</p>
+      </div>
+      <div id="hud" aria-label="Stato della partita">
+        <span class="badge" id="hudCrystals">Cristalli 0/3</span>
+        <span class="badge" id="hudLevel">Livello 1</span>
+        <span class="badge" id="hudHp">HP 44/44</span>
+      </div>
+    </header>
+    <section class="screen" aria-label="Area di gioco">
+      <canvas id="game" width="960" height="528"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="overlay-card">
+          <h2 id="overlayTitle">Monster Quest</h2>
+          <p id="overlayText">Esplora il valle, raccogli i tre Cristalli e sfida le creature selvatiche.</p>
+          <button class="primary" id="overlayButton" type="button">Inizia l'avventura</button>
+        </div>
+      </div>
+    </section>
+    <div class="status">
+      <p id="message" aria-live="polite">Premi Inizia per giocare.</p>
+    </div>
+    <div class="controls">
+      <div class="battle-controls hidden" id="battleControls"></div>
+      <div class="dpad" id="touchControls" aria-label="Movimento">
+        <button class="up" type="button" data-dir="up" aria-label="Su">↑</button>
+        <button class="left" type="button" data-dir="left" aria-label="Sinistra">←</button>
+        <button class="down" type="button" data-dir="down" aria-label="Giù">↓</button>
+        <button class="right" type="button" data-dir="right" aria-label="Destra">→</button>
+      </div>
+      <p class="hint">Muoviti con WASD o frecce. In combattimento usa i tasti 1–3; F per fuggire.</p>
+    </div>
+    <footer>Un piccolo RPG autonomo in HTML, CSS e JavaScript. Nessun asset esterno.</footer>
+  </main>
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const ui = {
+      overlay: document.getElementById('overlay'),
+      overlayTitle: document.getElementById('overlayTitle'),
+      overlayText: document.getElementById('overlayText'),
+      overlayButton: document.getElementById('overlayButton'),
+      message: document.getElementById('message'),
+      hudCrystals: document.getElementById('hudCrystals'),
+      hudLevel: document.getElementById('hudLevel'),
+      hudHp: document.getElementById('hudHp'),
+      battleControls: document.getElementById('battleControls'),
+      touchControls: document.getElementById('touchControls')
+    };
+    const COLS = 20;
+    const ROWS = 11;
+    const TILE = 48;
+    const strongAgainst = { fuoco: 'erba', erba: 'acqua', acqua: 'luce', luce: 'roccia', roccia: 'fuoco' };
+    const templates = {
+      cindro: { name: 'Cindro', type: 'fuoco', maxHp: 44, attack: 9, defense: 4, speed: 7 },
+      ondina: { name: 'Ondina', type: 'acqua', maxHp: 46, attack: 8, defense: 5, speed: 6 },
+      fogliolo: { name: 'Fogliolo', type: 'erba', maxHp: 48, attack: 8, defense: 6, speed: 5 },
+      lumin: { name: 'Lumin', type: 'luce', maxHp: 40, attack: 10, defense: 3, speed: 9 },
+      roccia: { name: 'Roccia', type: 'roccia', maxHp: 54, attack: 9, defense: 8, speed: 3 }
+    };
+    const movesByType = {
+      fuoco: [
+        { name: 'Scossa', power: 6, type: 'fuoco', accuracy: 1 },
+        { name: 'Fiammata', power: 13, type: 'fuoco', accuracy: .82 },
+        { name: 'Respiro', heal: 12, cooldown: 3 }
+      ],
+      erba: [
+        { name: 'Frusta', power: 6, type: 'erba', accuracy: 1 },
+        { name: 'Radici', power: 12, type: 'erba', accuracy: .86 },
+        { name: 'Fotosintesi', heal: 12, cooldown: 3 }
+      ],
+      acqua: [
+        { name: 'Getto', power: 6, type: 'acqua', accuracy: 1 },
+        { name: 'Ondata', power: 12, type: 'acqua', accuracy: .86 },
+        { name: 'Riposo', heal: 12, cooldown: 3 }
+      ],
+      luce: [
+        { name: 'Fulmine', power: 7, type: 'luce', accuracy: 1 },
+        { name: 'Lampo', power: 13, type: 'luce', accuracy: .8 },
+        { name: 'Ricarica', heal: 10, cooldown: 3 }
+      ],
+      roccia: [
+        { name: 'Colpo', power: 7, type: 'roccia', accuracy: 1 },
+        { name: 'Masso', power: 14, type: 'roccia', accuracy: .76 },
+        { name: 'Riparo', heal: 10, cooldown: 3 }
+      ]
+    };
+    let map;
+    let player;
+    let battle = null;
+    let mode = 'title';
+    let encounterCooldown = 0;
+    let overlayAction = null;
+
+    function makeMonster(key, level = 1) {
+      const template = templates[key];
+      const scale = 1 + (level - 1) * .16;
+      const maxHp = Math.round(template.maxHp * scale);
+      return {
+        key,
+        name: template.name,
+        type: template.type,
+        level,
+        maxHp,
+        hp: maxHp,
+        attack: Math.round(template.attack * scale),
+        defense: Math.round(template.defense * scale),
+        speed: template.speed,
+        cooldown: 0
+      };
+    }
+
+    function makeMap() {
+      const tiles = Array.from({ length: ROWS }, () => Array(COLS).fill('g'));
+      const rect = (x, y, w, h, value) => {
+        for (let row = y; row < y + h; row += 1) {
+          for (let col = x; col < x + w; col += 1) tiles[row][col] = value;
+        }
+      };
+      for (let x = 0; x < COLS; x += 1) {
+        tiles[0][x] = 'T';
+        tiles[ROWS - 1][x] = 'T';
+      }
+      for (let y = 0; y < ROWS; y += 1) {
+        tiles[y][0] = 'T';
+        tiles[y][COLS - 1] = 'T';
+      }
+      rect(1, 1, 3, 2, '~');
+      rect(16, 8, 3, 2, '~');
+      for (let x = 2; x <= 17; x += 1) tiles[5][x] = 'p';
+      for (let y = 2; y <= 8; y += 1) tiles[y][10] = 'p';
+      [[6, 2], [7, 2], [6, 3], [14, 5], [15, 5], [14, 6], [5, 8], [6, 8]].forEach(([x, y]) => {
+        tiles[y][x] = 'T';
+      });
+      rect(2, 2, 3, 2, 'h');
+      rect(13, 2, 4, 2, 'h');
+      rect(2, 7, 4, 2, 'h');
+      rect(13, 7, 3, 2, 'h');
+      [[8, 2], [9, 3], [12, 4], [4, 4], [17, 6], [8, 8], [3, 6]].forEach(([x, y]) => {
+        if (tiles[y][x] === 'g') tiles[y][x] = 'f';
+      });
+      const crystals = [
+        { x: 4, y: 3, id: 'c1', monster: 'fogliolo', done: false },
+        { x: 16, y: 2, id: 'c2', monster: 'lumin', done: false },
+        { x: 14, y: 8, id: 'c3', monster: 'roccia', done: false }
+      ];
+      crystals.forEach(crystal => { tiles[crystal.y][crystal.x] = 'C'; });
+      return { tiles, crystals };
+    }
+
+    function createPlayer() {
+      return {
+        x: 10,
+        y: 5,
+        dir: 'down',
+        steps: 0,
+        level: 1,
+        wins: 0,
+        crystals: 0,
+        monster: makeMonster('cindro', 1)
+      };
+    }
+
+    function setMessage(text) {
+      ui.message.textContent = text;
+    }
+
+    function updateHUD() {
+      ui.hudCrystals.textContent = `Cristalli ${player.crystals}/3`;
+      ui.hudLevel.textContent = `Livello ${player.level}`;
+      ui.hudHp.textContent = `HP ${player.monster.hp}/${player.monster.maxHp}`;
+    }
+
+    function showOverlay(title, text, buttonLabel, action) {
+      ui.overlayTitle.textContent = title;
+      ui.overlayText.textContent = text;
+      ui.overlayButton.textContent = buttonLabel;
+      overlayAction = action;
+      ui.overlay.classList.remove('hidden');
+      ui.battleControls.classList.add('hidden');
+      ui.touchControls.classList.add('hidden');
+    }
+
+    function hideOverlay() {
+      ui.overlay.classList.add('hidden');
+    }
+
+    function resetGame() {
+      map = makeMap();
+      player = createPlayer();
+      battle = null;
+      encounterCooldown = 2;
+      mode = 'explore';
+      hideOverlay();
+      ui.battleControls.classList.add('hidden');
+      ui.touchControls.classList.remove('hidden');
+      setMessage('Raccogli i 3 Cristalli. Le creature guardiano ti attendono nell’erba alta.');
+      updateHUD();
+    }
+
+    function isWalkable(x, y) {
+      if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return false;
+      return !['T', '~'].includes(map.tiles[y][x]);
+    }
+
+    function movePlayer(dx, dy) {
+      if (mode !== 'explore') return;
+      const nx = player.x + dx;
+      const ny = player.y + dy;
+      player.dir = dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down';
+      if (!isWalkable(nx, ny)) {
+        setMessage('Qui non si può passare.');
+        return;
+      }
+      player.x = nx;
+      player.y = ny;
+      player.steps += 1;
+      if (encounterCooldown > 0) encounterCooldown -= 1;
+      const crystal = map.crystals.find(item => !item.done && item.x === nx && item.y === ny);
+      if (crystal) {
+        startBattle(crystal.monster, true, crystal);
+        return;
+      }
+      if (map.tiles[ny][nx] === 'h' && encounterCooldown === 0 && Math.random() < .22) {
+        const keys = Object.keys(templates);
+        startBattle(keys[Math.floor(Math.random() * keys.length)], false, null);
+      }
+      updateHUD();
+    }
+
+    function startBattle(key, guardian, crystal) {
+      const level = guardian ? 2 + Math.floor(player.crystals / 2) : Math.min(4, 1 + Math.floor(player.wins / 2));
+      battle = { wild: makeMonster(key, level), guardian, crystal, busy: false, turn: 1 };
+      mode = 'battle';
+      encounterCooldown = 3;
+      ui.touchControls.classList.add('hidden');
+      ui.battleControls.classList.remove('hidden');
+      renderBattleButtons();
+      setMessage(guardian ? `Un guardiano ${battle.wild.name} blocca il Cristallo!` : `Un ${battle.wild.name} selvatico è apparso!`);
+      updateHUD();
+    }
+
+    function renderBattleButtons() {
+      ui.battleControls.innerHTML = '';
+      movesByType[player.monster.type].forEach((move, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'move-button';
+        button.textContent = `${index + 1}. ${move.name}${move.heal ? ' +HP' : ''}`;
+        button.disabled = battle.busy;
+        button.addEventListener('click', () => useMove(index));
+        ui.battleControls.appendChild(button);
+      });
+      const flee = document.createElement('button');
+      flee.type = 'button';
+      flee.className = 'flee-button';
+      flee.textContent = 'F. Fuggi';
+      flee.disabled = battle.busy;
+      flee.addEventListener('click', fleeBattle);
+      ui.battleControls.appendChild(flee);
+    }
+
+    function setBattleBusy(value) {
+      if (!battle) return;
+      battle.busy = value;
+      ui.battleControls.querySelectorAll('button').forEach(button => { button.disabled = value; });
+    }
+
+    function effectiveness(attackType, defenseType) {
+      if (strongAgainst[attackType] === defenseType) return 1.5;
+      if (strongAgainst[defenseType] === attackType) return .65;
+      return 1;
+    }
+
+    function calculateDamage(attacker, defender, move) {
+      const base = move.power + attacker.attack * .65 - defender.defense * .35;
+      const variance = .9 + Math.random() * .2;
+      const critical = Math.random() < .1;
+      const multiplier = effectiveness(move.type, defender.type);
+      const damage = Math.max(1, Math.round(base * variance * multiplier * (critical ? 1.5 : 1)));
+      return { damage, multiplier, critical };
+    }
+
+    function effectText(multiplier) {
+      if (multiplier > 1) return ' È super efficace!';
+      if (multiplier < 1) return ' Non è molto efficace...';
+      return '';
+    }
+
+    function useMove(index) {
+      if (mode !== 'battle' || !battle || battle.busy) return;
+      const move = movesByType[player.monster.type][index];
+      setBattleBusy(true);
+      if (move.heal) {
+        if (player.monster.cooldown > 0) {
+          setMessage(`${player.monster.name} deve recuperare fiato per ${player.monster.cooldown} turni.`);
+          setBattleBusy(false);
+          return;
+        }
+        const amount = Math.min(move.heal, player.monster.maxHp - player.monster.hp);
+        player.monster.hp += amount;
+        player.monster.cooldown = move.cooldown;
+        setMessage(`${player.monster.name} usa ${move.name} e recupera ${amount} HP.`);
+      } else if (Math.random() > move.accuracy) {
+        setMessage(`${player.monster.name} usa ${move.name}, ma manca il bersaglio!`);
+      } else {
+        const result = calculateDamage(player.monster, battle.wild, move);
+        battle.wild.hp = Math.max(0, battle.wild.hp - result.damage);
+        setMessage(`${player.monster.name} usa ${move.name}: ${result.damage} danni.${effectText(result.multiplier)}${result.critical ? ' Colpo critica!' : ''}`);
+      }
+      updateHUD();
+      setTimeout(() => {
+        if (!battle) return;
+        if (battle.wild.hp <= 0) winBattle();
+        else enemyTurn();
+      }, 700);
+    }
+
+    function enemyTurn() {
+      if (mode !== 'battle' || !battle) return;
+      const enemy = battle.wild;
+      const moves = movesByType[enemy.type];
+      const attacks = moves.filter(move => !move.heal);
+      const heal = moves.find(move => move.heal);
+      const move = enemy.hp < enemy.maxHp * .45 && enemy.cooldown === 0 && Math.random() < .5
+        ? heal
+        : attacks[Math.floor(Math.random() * attacks.length)];
+      if (move.heal) {
+        if (enemy.cooldown === 0) {
+          const amount = Math.min(move.heal, enemy.maxHp - enemy.hp);
+          enemy.hp += amount;
+          enemy.cooldown = move.cooldown;
+          setMessage(`${enemy.name} usa ${move.name} e recupera ${amount} HP.`);
+        } else {
+          const fallback = attacks[Math.floor(Math.random() * attacks.length)];
+          const result = calculateDamage(enemy, player.monster, fallback);
+          player.monster.hp = Math.max(0, player.monster.hp - result.damage);
+          setMessage(`${enemy.name} usa ${fallback.name}: ${result.damage} danni.${effectText(result.multiplier)}`);
+        }
+      } else if (Math.random() > move.accuracy) {
+        setMessage(`${enemy.name} usa ${move.name}, ma manca il bersaglio!`);
+      } else {
+        const result = calculateDamage(enemy, player.monster, move);
+        player.monster.hp = Math.max(0, player.monster.hp - result.damage);
+        setMessage(`${enemy.name} usa ${move.name}: ${result.damage} danni.${effectText(result.multiplier)}${result.critical ? ' Colpo critica!' : ''}`);
+      }
+      updateHUD();
+      setTimeout(() => {
+        if (!battle) return;
+        if (player.monster.hp <= 0) {
+          loseBattle();
+          return;
+        }
+        player.monster.cooldown = Math.max(0, player.monster.cooldown - 1);
+        enemy.cooldown = Math.max(0, enemy.cooldown - 1);
+        battle.turn += 1;
+        setBattleBusy(false);
+      }, 650);
+    }
+
+    function winBattle() {
+      if (!battle) return;
+      const guardian = battle.guardian;
+      const crystal = battle.crystal;
+      const wildName = battle.wild.name;
+      const oldLevel = player.level;
+      player.wins += 1;
+      if (guardian && crystal && !crystal.done) {
+        crystal.done = true;
+        map.tiles[crystal.y][crystal.x] = 'g';
+        player.crystals += 1;
+      }
+      if (player.wins % 2 === 0) {
+        player.level += 1;
+        player.monster.level = player.level;
+        player.monster.maxHp += 6;
+        player.monster.hp = player.monster.maxHp;
+        player.monster.attack += 1;
+        player.monster.defense += 1;
+      }
+      updateHUD();
+      let reward = guardian ? `Cristallo acquisito! ${player.crystals}/3.` : `${wildName} è stato sconfitto.`;
+      if (player.level > oldLevel) reward += ` ${player.monster.name} è salito al livello ${player.level}!`;
+      setMessage(reward);
+      setTimeout(() => {
+        if (player.crystals >= 3) {
+          mode = 'victory';
+          showOverlay('Valle Salvato!', `Hai raccolto tutti i Cristalli e reso ${player.monster.name} più forte fino al livello ${player.level}.`, 'Gioca ancora', resetGame);
+        } else {
+          battle = null;
+          mode = 'explore';
+          ui.battleControls.classList.add('hidden');
+          ui.touchControls.classList.remove('hidden');
+          setMessage('Vittoria! Riprendi l’esplorazione o cerca un altro Cristallo.');
+        }
+      }, 1000);
+    }
+
+    function loseBattle() {
+      mode = 'gameover';
+      showOverlay('Sconfitta', 'La tua creatura ha bisogno di riposo. Ricomincia l’avventura e riprova con mosse diverse.', 'Ricomincia', resetGame);
+    }
+
+    function fleeBattle() {
+      if (mode !== 'battle' || !battle || battle.busy) return;
+      if (battle.guardian) {
+        setMessage('Il guardiano non ti permette di fuggire.');
+        return;
+      }
+      setBattleBusy(true);
+      if (Math.random() < .55) {
+        setMessage('Fuga riuscita!');
+        setTimeout(() => {
+          battle = null;
+          mode = 'explore';
+          ui.battleControls.classList.add('hidden');
+          ui.touchControls.classList.remove('hidden');
+          setMessage('Sei tornato nell’erba alta.');
+        }, 600);
+      } else {
+        setMessage('Non riesci a fuggire!');
+        setTimeout(enemyTurn, 600);
+      }
+    }
+
+    function drawTile(tile, x, y, time) {
+      const px = x * TILE;
+      const py = y * TILE;
+      if (tile === '~') {
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(px, py, TILE, TILE);
+        ctx.strokeStyle = 'rgba(224, 242, 254, .65)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        const offset = Math.sin(time / 500 + x) * 5;
+        ctx.moveTo(px + 7 + offset, py + 18);
+        ctx.quadraticCurveTo(px + 20, py + 10, px + 34 + offset, py + 18);
+        ctx.stroke();
+        return;
+      }
+      ctx.fillStyle = (x + y) % 2 ? '#79c267' : '#83cf6c';
+      ctx.fillRect(px, py, TILE, TILE);
+      if (tile === 'p') {
+        ctx.fillStyle = '#e7c875';
+        ctx.fillRect(px, py, TILE, TILE);
+        ctx.fillStyle = '#d6b45f';
+        ctx.fillRect(px + 8, py + 12, 5, 5);
+        ctx.fillRect(px + 31, py + 31, 6, 4);
+      }
+      if (tile === 'h') {
+        ctx.fillStyle = '#3f9b5f';
+        ctx.fillRect(px, py, TILE, TILE);
+        ctx.strokeStyle = '#86efac';
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 4; i += 1) {
+          ctx.beginPath();
+          ctx.moveTo(px + 8 + i * 10, py + 40);
+          ctx.lineTo(px + 12 + i * 10, py + 18 + (i % 2) * 8);
+          ctx.stroke();
+        }
+      }
+      if (tile === 'f') {
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.arc(px + 24, py + 22, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(px + 24, py + 22, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (tile === 'T') {
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(px + 20, py + 28, 8, 16);
+        ctx.fillStyle = '#166534';
+        ctx.beginPath();
+        ctx.arc(px + 24, py + 20, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.arc(px + 17, py + 14, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (tile === 'C') {
+        ctx.save();
+        ctx.shadowColor = '#67e8f9';
+        ctx.shadowBlur = 18 + Math.sin(time / 250) * 5;
+        ctx.fillStyle = '#22d3ee';
+        ctx.beginPath();
+        ctx.moveTo(px + 24, py + 7);
+        ctx.lineTo(px + 38, py + 24);
+        ctx.lineTo(px + 24, py + 42);
+        ctx.lineTo(px + 10, py + 24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#ecfeff';
+        ctx.beginPath();
+        ctx.moveTo(px + 24, py + 12);
+        ctx.lineTo(px + 31, py + 23);
+        ctx.lineTo(px + 24, py + 30);
+        ctx.lineTo(px + 18, py + 23);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    function drawPlayer() {
+      const x = player.x * TILE + TILE / 2;
+      const y = player.y * TILE + TILE / 2;
+      ctx.fillStyle = 'rgba(15, 23, 42, .25)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 17, 14, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(x - 9, y + 4, 18, 14);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(x - 11, y - 5, 22, 13);
+      ctx.fillStyle = '#fdba74';
+      ctx.fillRect(x - 8, y - 15, 16, 12);
+      ctx.fillStyle = '#7c2d12';
+      ctx.fillRect(x - 9, y - 18, 18, 5);
+      ctx.fillStyle = '#0f172a';
+      if (player.dir === 'left') {
+        ctx.fillRect(x - 6, y - 10, 3, 3);
+      } else if (player.dir === 'right') {
+        ctx.fillRect(x + 3, y - 10, 3, 3);
+      } else if (player.dir === 'up') {
+        ctx.fillRect(x - 6, y - 13, 12, 3);
+      } else {
+        ctx.fillRect(x - 5, y - 10, 3, 3);
+        ctx.fillRect(x + 2, y - 10, 3, 3);
+      }
+    }
+
+    function drawExplore(time) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let y = 0; y < ROWS; y += 1) {
+        for (let x = 0; x < COLS; x += 1) drawTile(map.tiles[y][x], x, y, time);
+      }
+      drawPlayer();
+    }
+
+    function drawMonster(key, x, y, scale, flip = false) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (flip) ctx.scale(-1, 1);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = 'rgba(15, 23, 42, .22)';
+      ctx.beginPath();
+      ctx.ellipse(0, 19, 18, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (key === 'cindro') {
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 14, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fdba74';
+        ctx.beginPath();
+        ctx.ellipse(-3, 9, 8, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(11, 5);
+        ctx.lineTo(22, -5);
+        ctx.lineTo(18, 9);
+        ctx.lineTo(25, 13);
+        ctx.lineTo(12, 15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#7c2d12';
+        ctx.fillRect(-7, -3, 3, 4);
+        ctx.fillRect(3, -3, 3, 4);
+      } else if (key === 'ondina') {
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 15, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#bae6fd';
+        ctx.beginPath();
+        ctx.ellipse(-3, 9, 8, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0284c7';
+        ctx.beginPath();
+        ctx.moveTo(-13, 0);
+        ctx.lineTo(-23, -8);
+        ctx.lineTo(-17, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(13, 0);
+        ctx.lineTo(23, -8);
+        ctx.lineTo(17, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-7, -3, 3, 4);
+        ctx.fillRect(4, -3, 3, 4);
+      } else if (key === 'fogliolo') {
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.ellipse(0, 5, 14, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#bbf7d0';
+        ctx.beginPath();
+        ctx.ellipse(-3, 10, 8, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#15803d';
+        ctx.beginPath();
+        ctx.moveTo(-8, -7);
+        ctx.lineTo(-15, -20);
+        ctx.lineTo(-2, -12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(8, -7);
+        ctx.lineTo(15, -20);
+        ctx.lineTo(2, -12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#14532d';
+        ctx.fillRect(-7, -2, 3, 4);
+        ctx.fillRect(4, -2, 3, 4);
+      } else if (key === 'lumin') {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(0, 2, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(-10, 0);
+        ctx.lineTo(-25, -10);
+        ctx.lineTo(-17, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(25, -10);
+        ctx.lineTo(17, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ea580c';
+        ctx.beginPath();
+        ctx.moveTo(-3, 5);
+        ctx.lineTo(8, 8);
+        ctx.lineTo(-3, 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#422006';
+        ctx.fillRect(-7, -4, 3, 4);
+        ctx.fillRect(4, -4, 3, 4);
+      } else {
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.ellipse(0, 5, 17, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#64748b';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 12, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(-15, 8, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-18, 5, 3, 3);
+        ctx.fillRect(-11, 5, 3, 3);
+      }
+      ctx.restore();
+    }
+
+    function drawHpBar(x, y, width, ratio, color) {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(x, y, width, 14);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(x + 2, y + 2, width - 4, 10);
+      ctx.fillStyle = ratio > .5 ? color : ratio > .2 ? '#fbbf24' : '#fb7185';
+      ctx.fillRect(x + 2, y + 2, (width - 4) * Math.max(0, ratio), 10);
+    }
+
+    function drawBattle(time) {
+      const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      sky.addColorStop(0, '#312e81');
+      sky.addColorStop(.55, '#7dd3fc');
+      sky.addColorStop(1, '#86efac');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = 'rgba(255, 255, 255, .65)';
+      [[120, 110], [790, 100], [510, 70]].forEach(([x, y], index) => {
+        ctx.beginPath();
+        ctx.arc(x + Math.sin(time / 1000 + index) * 12, y, 28, 0, Math.PI * 2);
+        ctx.arc(x + 30, y + 5, 20, 0, Math.PI * 2);
+        ctx.arc(x - 28, y + 8, 18, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.fillStyle = '#65a30d';
+      ctx.fillRect(0, 300, canvas.width, canvas.height - 300);
+      ctx.fillStyle = '#4d7c0f';
+      ctx.beginPath();
+      ctx.ellipse(250, 245, 115, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(710, 405, 135, 28, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawMonster(battle.wild.key, 250, 185, 5);
+      drawMonster(player.monster.key, 710, 350, 6, true);
+      ctx.fillStyle = 'rgba(15, 23, 42, .88)';
+      ctx.fillRect(28, 24, 370, 82);
+      ctx.fillRect(562, 420, 370, 82);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText(`${battle.wild.name}  Lv.${battle.wild.level}`, 44, 52);
+      ctx.fillText(`${player.monster.name}  Lv.${player.monster.level}`, 578, 448);
+      ctx.font = '16px monospace';
+      ctx.fillText(`HP ${battle.wild.hp}/${battle.wild.maxHp}`, 44, 91);
+      ctx.fillText(`HP ${player.monster.hp}/${player.monster.maxHp}`, 578, 487);
+      drawHpBar(190, 62, 190, battle.wild.hp / battle.wild.maxHp, '#4ade80');
+      drawHpBar(724, 458, 190, player.monster.hp / player.monster.maxHp, '#4ade80');
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText(`Cristalli ${player.crystals}/3`, 770, 42);
+    }
+
+    function frame(time) {
+      if (mode === 'battle' || ((mode === 'gameover' || mode === 'victory') && battle)) drawBattle(time);
+      else if (map && player) drawExplore(time);
+      requestAnimationFrame(frame);
+    }
+
+    const directions = {
+      arrowup: [0, -1], w: [0, -1],
+      arrowdown: [0, 1], s: [0, 1],
+      arrowleft: [-1, 0], a: [-1, 0],
+      arrowright: [1, 0], d: [1, 0]
+    };
+
+    window.addEventListener('keydown', event => {
+      const key = event.key.toLowerCase();
+      if (mode === 'title' && key === 'enter') {
+        resetGame();
+        return;
+      }
+      if (mode === 'explore' && directions[key]) {
+        event.preventDefault();
+        movePlayer(...directions[key]);
+      }
+      if (mode === 'battle' && battle && !battle.busy) {
+        if (['1', '2', '3'].includes(key)) useMove(Number(key) - 1);
+        if (key === 'f') fleeBattle();
+      }
+    });
+
+    ui.touchControls.querySelectorAll('button').forEach(button => {
+      button.addEventListener('click', () => {
+        const vectors = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+        movePlayer(...vectors[button.dataset.dir]);
+      });
+    });
+
+    ui.overlayButton.addEventListener('click', () => {
+      if (overlayAction) overlayAction();
+    });
+
+    map = makeMap();
+    player = createPlayer();
+    updateHUD();
+    showOverlay('Monster Quest', 'Esplora il valle a colori, raccogli i tre Cristalli e sconfiggi i guardiani. Cindro, la tua compagna di avventure, ti accompagnerà nei combattimenti.', 'Inizia l’avventura', resetGame);
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
